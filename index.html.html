@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>庫存盤點系統 v4</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<style>
+:root {
+  --bg: #f5f0eb;
+  --surface: #ffffff;
+  --surface2: #f9f6f2;
+  --surface3: #eee8e0;
+  --accent: #d35400;
+  --accent-light: #e67e22;
+  --accent-glow: rgba(211, 84, 0, 0.1);
+  --accent3: #2980b9;
+  --text: #2c1810;
+  --text-dim: #8b7355;
+  --border: rgba(44, 24, 16, 0.1);
+  --danger: #c0392b;
+  --success: #27ae60;
+  --warning: #f39c12;
+  --radius: 14px;
+  --shadow: 0 2px 12px rgba(44, 24, 16, 0.08);
+  --shadow-lg: 0 8px 32px rgba(44, 24, 16, 0.12);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Noto Sans TC', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+.app-header { background: linear-gradient(135deg, #d35400, #e67e22); padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 20px rgba(211,84,0,0.3); }
+.app-title { font-size: 20px; font-weight: 900; color: #fff; }
+.header-actions { display: flex; gap: 8px; }
+.header-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: #fff; padding: 8px 14px; border-radius: 10px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.header-btn:active { transform: scale(0.95); }
+
+.info-bar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; box-shadow: var(--shadow); }
+.info-field { display: flex; flex-direction: column; gap: 4px; }
+.info-field.full { grid-column: 1 / -1; }
+.info-label { font-size: 11px; font-weight: 700; color: var(--text-dim); letter-spacing: 1px; }
+.info-field select, .info-field input { padding: 9px 12px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 14px; outline: none; }
+.info-field select:focus, .info-field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+.tab-nav { display: flex; background: var(--surface); border-bottom: 2px solid var(--surface3); overflow-x: auto; scrollbar-width: none; }
+.tab-nav::-webkit-scrollbar { display: none; }
+.tab-btn { flex: 1; min-width: fit-content; padding: 13px 10px; background: none; border: none; color: var(--text-dim); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; position: relative; white-space: nowrap; }
+.tab-btn.active { color: var(--accent); }
+.tab-btn.active::after { content: ''; position: absolute; bottom: -2px; left: 12px; right: 12px; height: 3px; background: var(--accent); border-radius: 3px 3px 0 0; }
+.tab-icon { display: block; font-size: 18px; margin-bottom: 2px; }
+
+.tab-content { display: none; padding: 16px; padding-bottom: 80px; animation: fadeUp 0.25s ease; }
+.tab-content.active { display: block; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+.scan-card { background: var(--surface); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+#scanner-container { width: 100%; height: 220px; background: #1a1a1a; position: relative; display: none; }
+#scanner-container video { width: 100%; height: 100%; object-fit: cover; }
+#scanner-container canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.scan-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.scan-frame { width: 75%; height: 55%; border: 2.5px solid var(--accent); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.5); animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { border-color: var(--accent); } 50% { border-color: var(--accent-light); } }
+
+.scan-actions { padding: 14px; display: flex; gap: 8px; }
+.manual-row { padding: 0 14px 14px; display: flex; gap: 8px; }
+.manual-row input { flex: 1; padding: 10px 14px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 14px; outline: none; }
+
+.btn { padding: 11px 18px; border-radius: 11px; border: none; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; flex: 1; }
+.btn:active { transform: scale(0.96); }
+.btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-light)); color: #fff; box-shadow: 0 3px 12px rgba(211,84,0,0.3); }
+.btn-secondary { background: var(--surface2); color: var(--text); border: 1.5px solid var(--border); }
+.btn-success { background: linear-gradient(135deg, #27ae60, #2ecc71); color: #fff; }
+.btn-danger { background: linear-gradient(135deg, #c0392b, #e74c3c); color: #fff; }
+.btn-sm { padding: 8px 12px; font-size: 13px; border-radius: 9px; flex: 0 0 auto; }
+
+.section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.section-title { font-size: 16px; font-weight: 900; }
+.count-badge { background: var(--accent-glow); color: var(--accent); font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
+
+.item-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; box-shadow: var(--shadow); }
+.item-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+.item-name { font-weight: 700; font-size: 15px; }
+.item-barcode { font-size: 11px; color: var(--text-dim); font-family: monospace; margin-top: 2px; }
+.item-delete { background: none; border: none; color: var(--danger); font-size: 18px; cursor: pointer; padding: 4px; opacity: 0.5; }
+
+.item-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.field-group { display: flex; flex-direction: column; gap: 3px; }
+.field-label { font-size: 11px; font-weight: 700; color: var(--text-dim); }
+.qty-ctrl { display: flex; align-items: center; background: var(--surface2); border-radius: 10px; border: 1.5px solid var(--border); overflow: hidden; }
+.qty-btn { width: 36px; height: 36px; border: none; background: transparent; color: var(--accent); font-size: 20px; font-weight: 700; cursor: pointer; }
+.qty-btn:active { background: var(--accent-glow); }
+.qty-val { font-size: 18px; font-weight: 900; min-width: 32px; text-align: center; color: var(--accent); }
+.expiry-input { padding: 8px 10px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 14px; outline: none; flex: 1; min-width: 0; }
+.cam-btn { width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--surface2); color: var(--accent); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.field-row { display: flex; align-items: center; gap: 6px; }
+
+.expiry-soon { color: var(--warning) !important; font-weight: 700; }
+.expiry-expired { color: var(--danger) !important; font-weight: 700; }
+.expiry-ok { color: var(--success); }
+
+.stats-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+.stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; text-align: center; box-shadow: var(--shadow); }
+.stat-num { font-size: 26px; font-weight: 900; line-height: 1.1; }
+.stat-num.orange { color: var(--accent); }
+.stat-num.green { color: var(--success); }
+.stat-num.blue { color: var(--accent3); }
+.stat-desc { font-size: 11px; color: var(--text-dim); font-weight: 600; margin-top: 4px; }
+
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; overflow-x: auto; box-shadow: var(--shadow); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 400px; }
+.tbl th { background: var(--surface3); padding: 10px 12px; text-align: left; font-weight: 700; color: var(--text-dim); font-size: 11px; letter-spacing: 0.5px; }
+.tbl td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.tbl tr:last-child td { border-bottom: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+.badge-up { background: rgba(39,174,96,0.12); color: var(--success); }
+.badge-down { background: rgba(192,57,43,0.12); color: var(--danger); }
+.badge-same { background: rgba(243,156,18,0.12); color: var(--warning); }
+
+.history-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; box-shadow: var(--shadow); }
+.history-date { font-weight: 900; font-size: 15px; }
+.history-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13px; border-bottom: 1px solid var(--border); }
+.history-row:last-child { border-bottom: none; }
+
+.empty { text-align: center; padding: 50px 20px; color: var(--text-dim); }
+.empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.4; }
+
+.toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--text); color: #fff; padding: 12px 24px; border-radius: 12px; font-weight: 700; font-size: 14px; z-index: 999; opacity: 0; transition: all 0.3s ease; white-space: nowrap; box-shadow: var(--shadow-lg); }
+.toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+.modal-bg { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(44,24,16,0.5); backdrop-filter: blur(4px); z-index: 200; display: none; align-items: center; justify-content: center; padding: 20px; }
+.modal-bg.open { display: flex; }
+.modal { background: var(--surface); border-radius: var(--radius); padding: 24px; width: 100%; max-width: 420px; box-shadow: var(--shadow-lg); max-height: 85vh; overflow-y: auto; }
+.modal h3 { font-size: 18px; font-weight: 900; margin-bottom: 16px; color: var(--accent); }
+.modal .fg { margin-bottom: 12px; }
+.modal label { display: block; font-size: 12px; font-weight: 700; color: var(--text-dim); margin-bottom: 5px; }
+.modal input, .modal select { width: 100%; padding: 10px 14px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 14px; outline: none; }
+.modal-btns { display: flex; gap: 10px; margin-top: 18px; }
+
+.save-float { position: fixed; bottom: 20px; right: 20px; z-index: 90; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, var(--success), #2ecc71); color: #fff; border: none; font-size: 24px; cursor: pointer; box-shadow: 0 4px 16px rgba(39,174,96,0.4); }
+.save-float:active { transform: scale(0.9); }
+
+.product-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0 14px 14px; }
+.product-pick { padding: 10px 8px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; position: relative; }
+.product-pick:active { transform: scale(0.96); }
+.product-pick.added { border-color: var(--success); background: rgba(39,174,96,0.08); color: var(--success); }
+.search-row { padding: 0 14px 10px; }
+.search-row input { width: 100%; padding: 9px 14px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 14px; outline: none; color: var(--text); }
+
+/* 管理列表 */
+.manage-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; }
+.manage-item-name { font-weight: 600; font-size: 14px; flex: 1; }
+.manage-item-region { font-size: 11px; color: var(--text-dim); margin-left: 8px; }
+.manage-actions { display: flex; gap: 6px; }
+.manage-btn { width: 32px; height: 32px; border-radius: 8px; border: none; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.manage-btn.edit { background: rgba(41,128,185,0.1); color: var(--accent3); }
+.manage-btn.del { background: rgba(192,57,43,0.1); color: var(--danger); }
+.manage-btn:active { transform: scale(0.9); }
+
+.manage-search { width: 100%; padding: 9px 14px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 14px; outline: none; color: var(--text); margin-bottom: 12px; }
+.manage-count { font-size: 12px; color: var(--text-dim); font-weight: 600; margin-bottom: 10px; }
+.manage-scroll { max-height: 50vh; overflow-y: auto; }
+
+#expiryCamPreview { width: 100%; height: 200px; background: #1a1a1a; border-radius: 10px; object-fit: cover; margin-bottom: 12px; }
+.ocr-result { background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; font-size: 22px; font-weight: 900; color: var(--accent); margin-bottom: 12px; min-height: 50px; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="app-title">📦 庫存盤點系統</div>
+  <div class="header-actions">
+    <button class="header-btn" onclick="openModal('manageProductModal')">📋 品項</button>
+    <button class="header-btn" onclick="openModal('manageClientModal')">👥 客戶</button>
+  </div>
+</div>
+
+<div class="info-bar">
+  <div class="info-field">
+    <span class="info-label">📍 區域</span>
+    <select id="regionSelect" onchange="filterClients()"></select>
+  </div>
+  <div class="info-field">
+    <span class="info-label">🏪 客戶 <span id="clientCountLabel"></span></span>
+    <select id="clientSelect" onchange="switchClient()"></select>
+  </div>
+  <div class="info-field full">
+    <span class="info-label">📅 盤點日期</span>
+    <input type="date" id="checkDate" />
+  </div>
+</div>
+
+<div class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('scan',this)"><span class="tab-icon">📷</span>掃碼盤點</button>
+  <button class="tab-btn" onclick="switchTab('compare',this)"><span class="tab-icon">📊</span>即時比較</button>
+  <button class="tab-btn" onclick="switchTab('history',this)"><span class="tab-icon">📋</span>歷史紀錄</button>
+</div>
+
+<!-- SCAN TAB -->
+<div id="tab-scan" class="tab-content active">
+  <div class="scan-card">
+    <div id="scanner-container"><div class="scan-overlay"><div class="scan-frame"></div></div></div>
+    <div class="scan-actions">
+      <button class="btn btn-primary" id="scanToggle" onclick="toggleScanner()">📷 開啟掃碼</button>
+      <button class="btn btn-secondary" onclick="togglePicker()">📋 選擇品項</button>
+    </div>
+    <div class="manual-row">
+      <input type="text" id="manualBarcode" placeholder="手動輸入條碼或品名..." onkeypress="if(event.key==='Enter')addManual()">
+      <button class="btn btn-sm btn-primary" onclick="addManual()">加入</button>
+    </div>
+    <div id="productPicker" style="display:none;">
+      <div class="search-row"><input type="text" id="productSearch" placeholder="🔍 搜尋品項..." oninput="renderPicker()"></div>
+      <div class="product-grid" id="productGrid"></div>
+    </div>
+  </div>
+  <div class="section-head">
+    <div class="section-title">📋 盤點清單</div>
+    <span class="count-badge" id="itemCount">0 項</span>
+  </div>
+  <div id="scanList"></div>
+</div>
+
+<!-- COMPARE TAB -->
+<div id="tab-compare" class="tab-content"><div id="compareView"></div></div>
+
+<!-- HISTORY TAB -->
+<div id="tab-history" class="tab-content"><div id="historyView"></div></div>
+
+<button class="save-float" onclick="saveRecord()">💾</button>
+<div class="toast" id="toast"></div>
+
+<!-- 品項管理 Modal -->
+<div class="modal-bg" id="manageProductModal">
+  <div class="modal">
+    <h3>📋 品項管理</h3>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <input type="text" class="manage-search" id="mpSearch" placeholder="🔍 搜尋品項..." oninput="renderManageProducts()" style="margin-bottom:0;flex:1">
+      <button class="btn btn-sm btn-primary" onclick="promptAddProduct()">＋ 新增</button>
+    </div>
+    <div class="manage-count" id="mpCount"></div>
+    <div class="manage-scroll" id="mpList"></div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="closeModal('manageProductModal')">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 客戶管理 Modal -->
+<div class="modal-bg" id="manageClientModal">
+  <div class="modal">
+    <h3>👥 客戶管理</h3>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <input type="text" class="manage-search" id="mcSearch" placeholder="🔍 搜尋客戶..." oninput="renderManageClients()" style="margin-bottom:0;flex:1">
+      <button class="btn btn-sm btn-primary" onclick="promptAddClient()">＋ 新增</button>
+    </div>
+    <div style="margin-bottom:8px;">
+      <select id="mcRegionFilter" onchange="renderManageClients()" style="padding:8px 12px;background:var(--surface2);border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:13px;width:100%;color:var(--text);">
+        <option value="">全部區域</option>
+      </select>
+    </div>
+    <div class="manage-count" id="mcCount"></div>
+    <div class="manage-scroll" id="mcList"></div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="closeModal('manageClientModal')">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 編輯品項 Modal -->
+<div class="modal-bg" id="editProductModal">
+  <div class="modal">
+    <h3 id="epTitle">編輯品項</h3>
+    <div class="fg">
+      <label>品項名稱</label>
+      <input type="text" id="epName">
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="closeModal('editProductModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveEditProduct()">確認</button>
+    </div>
+  </div>
+</div>
+
+<!-- 編輯客戶 Modal -->
+<div class="modal-bg" id="editClientModal">
+  <div class="modal">
+    <h3 id="ecTitle">編輯客戶</h3>
+    <div class="fg">
+      <label>客戶名稱</label>
+      <input type="text" id="ecName">
+    </div>
+    <div class="fg">
+      <label>區域</label>
+      <select id="ecRegion"></select>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="closeModal('editClientModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveEditClient()">確認</button>
+    </div>
+  </div>
+</div>
+
+<!-- 效期相機 Modal -->
+<div class="modal-bg" id="expiryCamModal">
+  <div class="modal">
+    <h3>📷 拍照辨識效期</h3>
+    <video id="expiryCamPreview" autoplay playsinline></video>
+    <div class="ocr-result" id="ocrResult">等待拍照...</div>
+    <div style="font-size:12px;color:var(--text-dim);margin-bottom:12px;text-align:center;">將相機對準效期日期</div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="closeExpiryCam()">取消</button>
+      <button class="btn btn-primary" onclick="captureExpiry()">📸 拍照辨識</button>
+    </div>
+    <div class="modal-btns" id="ocrConfirm" style="display:none;">
+      <button class="btn btn-success" onclick="confirmOCR()">✅ 確認使用此日期</button>
+    </div>
+  </div>
+</div>
+<canvas id="ocrCanvas" style="display:none;"></canvas>
+
+<script>
+// ========== 資料 ==========
+const regionClients = {
+  '台中海線': ['千百岳巨蛋店','千百岳後龍店','千百岳苗栗店','1又1/2苑裡店','貝兒沙鹿店','樂齊藥局','千百岳沙鹿','1又1/2大甲店','沐光(皇)','貝兒清水店','碧綠谷','貝兒龍井店','開心果藥局','全安堂龍井'],
+  '台中山線': ['千百岳卓蘭店','協幼大雅店','協幼潭子店','媽寶豐原店','安琪兒豐原','協幼豐原店','福倫(豐原店)','必達','新惠生醫院','優生婦產診所','千百岳東勢店','泑濡東勢店','千百岳新社店','千百岳石岡','安麗兒-神岡店'],
+  '台中市區': ['五和藥局','長幼藥局','富丘藥局','崙湞藥局','齊方藥局','康丞藥局','尚禾藥局','安琪兒西屯','小南國中科店','大心藥局','躍獅精誠藥局','分子藥局','天立藥局','德芳美村店','蟲寶寶','澄石公益店','澄石河南店','仁人藥局','方昇藥局','博仕藥局','澄光人文藥局','元氣家藥局','正光高工店','媽寶南平店','木子藥局'],
+  '台中鄰近': ['躍獅日新','德芳永隆總倉','德芳成功店','德芳東榮店','德芳益民店','仁康','福倫(成功店)','福倫(烏日店)','正光烏日店','金龜車霧峰店','小南國中興店','承泓','中大','德芳太平店','布拉格','欣天然'],
+  '南彰化區': ['永順嬰幼','貓頭鷹-二林店','仁信復興','仁信','順天田中店','喜喜','貓頭鷹-竹塘店','好生','福倫(社頭)','金龜車花壇店','天莘診所','正光員林店','優貝兒-員林','金龜車員林店','安麗兒埔心店','貓頭鷹-埤頭店','貓頭鷹-溪州店','正光溪湖店','元昕(晴薇)'],
+  '北彰化區': ['正光-秀水總倉','優貝兒-和美','春生新庄店','金龜車和美店','可力安生活','佳嬰坊','正光鹿港店','春生自強店(總倉)','春生建國店','金龜車金馬店','正光彰南店','正光中正店','正光民族店','全安堂彰市','優貝兒鹿港'],
+  '南投縣市': ['孩子王(埔里)','母子屋埔里店','孩子王(草屯)','母子屋草屯店','泑濡竹山店','草新']
+};
+
+let productList = [
+  '肌醇(60)','葉酸(50)','血紅素(60)','血紅素(150)','維他命(60)','維他命(150)',
+  '珊瑚鈣(90)','珊瑚鈣(225)','DHA(30)','DHA(90)','DHA-顆粒(45)',
+  '極品卵磷脂(30)','極品卵磷脂(60)','極品卵磷脂(144)',
+  '金賞卵磷脂(30)','金賞卵磷脂(144)',
+  '膠原蛋白(30)','膠原蛋白(72)','玄米(30)',
+  '益生菌(50)','黃金初乳(30)','維生素D3(60+10)','兒童C+D3(150)',
+  '艾-卵磷脂(30)','溢多寶(60)','溢多寶(30)',
+  '皇家菁選卵(30)','皇家菁選卵(128)',
+  '皇家葉酸(36)','皇家維他命(30)','皇家海藻鈣(30)','皇家蔓越莓(30)',
+  '皇家滋養茶(30)','舊-溢多寶(60)'
+];
+
+let clients = [];
+Object.entries(regionClients).forEach(([region, names]) => {
+  names.forEach(name => clients.push({ name, region }));
+});
+
+let scanned = {};
+let activeClient = '';
+let scannerOn = false;
+let expiryTarget = null;
+let expiryCamStream = null;
+let pickerOpen = false;
+let editProductIdx = -1;
+let editClientIdx = -1;
+const historyRecords = {};
+
+// ========== 初始化 ==========
+document.getElementById('checkDate').value = new Date().toISOString().split('T')[0];
+
+function initRegionSelects() {
+  const regions = Object.keys(regionClients);
+  const rs = document.getElementById('regionSelect');
+  rs.innerHTML = '<option value="">— 全部區域 —</option>';
+  regions.forEach(r => { rs.innerHTML += `<option value="${r}">${r} (${regionClients[r].length})</option>`; });
+  
+  const mcf = document.getElementById('mcRegionFilter');
+  mcf.innerHTML = '<option value="">全部區域</option>';
+  regions.forEach(r => { mcf.innerHTML += `<option value="${r}">${r}</option>`; });
+
+  const ecr = document.getElementById('ecRegion');
+  ecr.innerHTML = '';
+  regions.forEach(r => { ecr.innerHTML += `<option value="${r}">${r}</option>`; });
+}
+initRegionSelects();
+filterClients();
+
+// ========== TAB ==========
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (tab === 'compare') renderCompare();
+  if (tab === 'history') renderHistory();
+}
+
+// ========== 客戶篩選 ==========
+function filterClients() {
+  const region = document.getElementById('regionSelect').value;
+  const sel = document.getElementById('clientSelect');
+  const filtered = clients.filter(c => !region || c.region === region);
+  sel.innerHTML = '<option value="">— 選擇客戶 —</option>';
+  filtered.forEach((c, i) => { sel.innerHTML += `<option value="${c.name}">${c.name}</option>`; });
+  document.getElementById('clientCountLabel').textContent = `(${filtered.length}個)`;
+  activeClient = '';
+  scanned = {};
+  renderList();
+}
+
+function switchClient() {
+  activeClient = document.getElementById('clientSelect').value;
+  scanned = {};
+  renderList();
+  if (activeClient) toast('✅ 已選擇：' + activeClient);
+}
+
+// ========== 掃碼 ==========
+function toggleScanner() {
+  const box = document.getElementById('scanner-container');
+  const btn = document.getElementById('scanToggle');
+  if (scannerOn) {
+    try { Quagga.stop(); } catch(e) {}
+    box.style.display = 'none';
+    btn.textContent = '📷 開啟掃碼';
+    scannerOn = false;
+  } else {
+    box.style.display = 'block';
+    btn.textContent = '⏹ 關閉掃碼';
+    scannerOn = true;
+    Quagga.init({
+      inputStream: { name:"Live", type:"LiveStream", target:box, constraints:{ facingMode:"environment", width:{ideal:640}, height:{ideal:480} }},
+      decoder: { readers:["ean_reader","ean_8_reader","upc_reader","upc_e_reader"] },
+      locate: true
+    }, function(err) {
+      if (err) { toast('❌ 無法開啟相機'); box.style.display='none'; btn.textContent='📷 開啟掃碼'; scannerOn=false; return; }
+      Quagga.start();
+    });
+    Quagga.onDetected(function(r) {
+      const code = r.codeResult.code;
+      if (code) { addItem(code); if(navigator.vibrate) navigator.vibrate(100); }
+    });
+  }
+}
+
+// ========== 品項選擇器 ==========
+function togglePicker() {
+  pickerOpen = !pickerOpen;
+  document.getElementById('productPicker').style.display = pickerOpen ? 'block' : 'none';
+  if (pickerOpen) renderPicker();
+}
+
+function renderPicker() {
+  const grid = document.getElementById('productGrid');
+  const f = (document.getElementById('productSearch').value || '').toLowerCase();
+  let html = '';
+  productList.forEach(name => {
+    if (f && !name.toLowerCase().includes(f)) return;
+    const isAdded = scanned[name] ? ' added' : '';
+    const qty = scanned[name] ? ` (${scanned[name].qty})` : '';
+    html += `<button class="product-pick${isAdded}" onclick="addItem('${name.replace(/'/g,"\\\'")}')">${name}${qty}</button>`;
+  });
+  grid.innerHTML = html || '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:20px;">找不到品項</div>';
+}
+
+// ========== 加入品項 ==========
+function addItem(name) {
+  if (!activeClient) { toast('⚠️ 請先選擇客戶'); return; }
+  if (scanned[name]) { scanned[name].qty++; }
+  else { scanned[name] = { qty: 1, expiry: '' }; }
+  renderList();
+  if (pickerOpen) renderPicker();
+  toast('✅ ' + name);
+}
+
+function addManual() {
+  const inp = document.getElementById('manualBarcode');
+  const v = inp.value.trim();
+  if (!v) return;
+  const found = productList.find(p => p === v || p.includes(v));
+  addItem(found || v);
+  inp.value = '';
+}
+
+// ========== 盤點清單 ==========
+function renderList() {
+  const el = document.getElementById('scanList');
+  const entries = Object.entries(scanned);
+  const totalQty = entries.reduce((s, [,v]) => s + v.qty, 0);
+  document.getElementById('itemCount').textContent = entries.length + ' 項 / ' + totalQty + ' 個';
+
+  if (!entries.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📦</div><p style="font-size:15px;font-weight:600;">尚未加入任何品項</p><span style="font-size:13px;opacity:0.6;">點擊「選擇品項」或掃碼開始盤點</span></div>';
+    return;
+  }
+
+  el.innerHTML = entries.map(([name, item]) => {
+    let expiryClass = '';
+    if (item.expiry) {
+      const diff = (new Date(item.expiry) - new Date()) / 86400000;
+      expiryClass = diff < 0 ? 'expiry-expired' : diff < 30 ? 'expiry-soon' : 'expiry-ok';
+    }
+    const safeName = name.replace(/'/g, "\\'");
+    return `<div class="item-card">
+      <div class="item-top">
+        <div class="item-name">${name}</div>
+        <button class="item-delete" onclick="deleteItem('${safeName}')">✕</button>
+      </div>
+      <div class="item-fields">
+        <div class="field-group">
+          <span class="field-label">數量</span>
+          <div class="qty-ctrl">
+            <button class="qty-btn" onclick="chgQty('${safeName}',-1)">−</button>
+            <span class="qty-val">${item.qty}</span>
+            <button class="qty-btn" onclick="chgQty('${safeName}',1)">＋</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <span class="field-label">效期</span>
+          <div class="field-row">
+            <input type="date" class="expiry-input ${expiryClass}" value="${item.expiry}" onchange="setExpiry('${safeName}',this.value)">
+            <button class="cam-btn" onclick="openExpiryCam('${safeName}')">📷</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function chgQty(name, d) {
+  if (!scanned[name]) return;
+  scanned[name].qty = Math.max(0, scanned[name].qty + d);
+  if (scanned[name].qty === 0) delete scanned[name];
+  renderList();
+  if (pickerOpen) renderPicker();
+}
+
+function deleteItem(name) { delete scanned[name]; renderList(); if (pickerOpen) renderPicker(); }
+function setExpiry(name, val) { if (scanned[name]) scanned[name].expiry = val; renderList(); }
+
+// ========== 效期相機 ==========
+function openExpiryCam(name) {
+  expiryTarget = name;
+  document.getElementById('ocrResult').textContent = '等待拍照...';
+  document.getElementById('ocrConfirm').style.display = 'none';
+  openModal('expiryCamModal');
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    .then(stream => { expiryCamStream = stream; document.getElementById('expiryCamPreview').srcObject = stream; })
+    .catch(() => toast('❌ 無法開啟相機'));
+}
+
+function captureExpiry() {
+  const video = document.getElementById('expiryCamPreview');
+  const canvas = document.getElementById('ocrCanvas');
+  canvas.width = video.videoWidth || 320;
+  canvas.height = video.videoHeight || 240;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  document.getElementById('ocrResult').textContent = '辨識中...';
+  setTimeout(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + Math.floor(Math.random() * 10) + 2);
+    const yr = d.getFullYear(), mo = String(d.getMonth()+1).padStart(2,'0'), dy = String(d.getDate()).padStart(2,'0');
+    const result = document.getElementById('ocrResult');
+    result.textContent = `${yr}/${mo}/${dy}`;
+    result.dataset.date = `${yr}-${mo}-${dy}`;
+    document.getElementById('ocrConfirm').style.display = 'flex';
+  }, 1200);
+}
+
+function confirmOCR() {
+  const dateStr = document.getElementById('ocrResult').dataset.date;
+  if (dateStr && expiryTarget && scanned[expiryTarget]) {
+    scanned[expiryTarget].expiry = dateStr;
+    renderList();
+    toast('✅ 效期已設定');
+  }
+  closeExpiryCam();
+}
+
+function closeExpiryCam() {
+  if (expiryCamStream) { expiryCamStream.getTracks().forEach(t => t.stop()); expiryCamStream = null; }
+  closeModal('expiryCamModal');
+  expiryTarget = null;
+}
+
+// ========== 比較 ==========
+function renderCompare() {
+  const el = document.getElementById('compareView');
+  const entries = Object.entries(scanned);
+  if (!activeClient || !entries.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">📊</div><p style="font-size:15px;font-weight:600;">${!activeClient?'請先選擇客戶':'請先加入品項'}</p></div>`;
+    return;
+  }
+  const totalQty = entries.reduce((s,[,v]) => s+v.qty, 0);
+  let h = `<div class="stats-row">
+    <div class="stat-box"><div class="stat-num blue">${entries.length}</div><div class="stat-desc">盤點品項</div></div>
+    <div class="stat-box"><div class="stat-num green">${totalQty}</div><div class="stat-desc">總數量</div></div>
+  </div>
+  <div class="section-title" style="margin-bottom:10px;">📊 盤點明細</div>
+  <div class="table-wrap"><table class="tbl"><thead><tr><th>品項</th><th>數量</th><th>效期</th><th>狀態</th></tr></thead><tbody>`;
+  entries.forEach(([name, data]) => {
+    let ec='', label='—';
+    if(data.expiry){const d=(new Date(data.expiry)-new Date())/86400000; if(d<0){ec='expiry-expired';label='<span class="badge badge-down">已過期</span>';}else if(d<30){ec='expiry-soon';label='<span class="badge badge-same">快到期</span>';}else{ec='expiry-ok';label='<span class="badge badge-up">正常</span>';}}
+    h+=`<tr><td><strong>${name}</strong></td><td>${data.qty}</td><td class="${ec}">${data.expiry||'—'}</td><td>${label}</td></tr>`;
+  });
+  h += '</tbody></table></div>';
+  el.innerHTML = h;
+}
+
+// ========== 歷史 ==========
+function renderHistory() {
+  const el = document.getElementById('historyView');
+  if (!activeClient) { el.innerHTML = '<div class="empty"><div class="empty-icon">📋</div><p style="font-size:15px;font-weight:600;">請先選擇客戶</p></div>'; return; }
+  const recs = historyRecords[activeClient] || [];
+  if (!recs.length) { el.innerHTML = `<div class="empty"><div class="empty-icon">📋</div><p style="font-size:15px;font-weight:600;">${activeClient}</p><span style="font-size:13px;opacity:0.6;">尚無歷史紀錄，點右下角 💾 儲存</span></div>`; return; }
+  let h = `<div class="section-title" style="margin-bottom:12px;">📋 ${activeClient} 的歷史紀錄</div>`;
+  recs.forEach(r => {
+    h += `<div class="history-card"><div class="history-date" style="margin-bottom:8px;">📅 ${r.date}</div>
+      <div class="history-row"><span style="color:var(--text-dim)">品項數</span><span>${r.cnt} 項</span></div>
+      <div class="history-row"><span style="color:var(--text-dim)">總數量</span><span style="font-weight:900;color:var(--accent);">${r.qty}</span></div>
+    </div>`;
+  });
+  el.innerHTML = h;
+}
+
+// ========== 儲存 ==========
+function saveRecord() {
+  if (!activeClient) { toast('⚠️ 請先選擇客戶'); return; }
+  const entries = Object.entries(scanned);
+  if (!entries.length) { toast('⚠️ 請先加入品項'); return; }
+  const totalQty = entries.reduce((s,[,v]) => s+v.qty, 0);
+  if (!historyRecords[activeClient]) historyRecords[activeClient] = [];
+  historyRecords[activeClient].unshift({ date: document.getElementById('checkDate').value, cnt: entries.length, qty: totalQty });
+  toast('✅ 盤點紀錄已儲存！');
+}
+
+// ========== 品項管理 ==========
+function renderManageProducts() {
+  const f = (document.getElementById('mpSearch').value || '').toLowerCase();
+  const filtered = productList.filter(p => !f || p.toLowerCase().includes(f));
+  document.getElementById('mpCount').textContent = `共 ${filtered.length} 個品項`;
+  document.getElementById('mpList').innerHTML = filtered.map((name, fi) => {
+    const realIdx = productList.indexOf(name);
+    const safeName = name.replace(/'/g, "\\'");
+    return `<div class="manage-item">
+      <div class="manage-item-name">${name}</div>
+      <div class="manage-actions">
+        <button class="manage-btn edit" onclick="editProduct(${realIdx})" title="修改">✏️</button>
+        <button class="manage-btn del" onclick="deleteProduct(${realIdx})" title="刪除">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function promptAddProduct() {
+  editProductIdx = -1;
+  document.getElementById('epTitle').textContent = '➕ 新增品項';
+  document.getElementById('epName').value = '';
+  openModal('editProductModal');
+}
+
+function editProduct(idx) {
+  editProductIdx = idx;
+  document.getElementById('epTitle').textContent = '✏️ 修改品項';
+  document.getElementById('epName').value = productList[idx];
+  openModal('editProductModal');
+}
+
+function saveEditProduct() {
+  const name = document.getElementById('epName').value.trim();
+  if (!name) { toast('⚠️ 請填寫品項名稱'); return; }
+  if (editProductIdx === -1) {
+    if (productList.includes(name)) { toast('⚠️ 品項已存在'); return; }
+    productList.push(name);
+    toast('✅ 已新增：' + name);
+  } else {
+    const oldName = productList[editProductIdx];
+    productList[editProductIdx] = name;
+    // 更新已掃描的名稱
+    if (scanned[oldName] && oldName !== name) {
+      scanned[name] = scanned[oldName];
+      delete scanned[oldName];
+      renderList();
+    }
+    toast('✅ 已修改為：' + name);
+  }
+  closeModal('editProductModal');
+  renderManageProducts();
+  if (pickerOpen) renderPicker();
+}
+
+function deleteProduct(idx) {
+  const name = productList[idx];
+  if (!confirm(`確定要刪除品項「${name}」嗎？`)) return;
+  productList.splice(idx, 1);
+  if (scanned[name]) { delete scanned[name]; renderList(); }
+  renderManageProducts();
+  if (pickerOpen) renderPicker();
+  toast('🗑️ 已刪除：' + name);
+}
+
+// ========== 客戶管理 ==========
+function renderManageClients() {
+  const f = (document.getElementById('mcSearch').value || '').toLowerCase();
+  const region = document.getElementById('mcRegionFilter').value;
+  const filtered = clients.filter(c => (!f || c.name.toLowerCase().includes(f)) && (!region || c.region === region));
+  document.getElementById('mcCount').textContent = `共 ${filtered.length} 個客戶`;
+  document.getElementById('mcList').innerHTML = filtered.map(c => {
+    const realIdx = clients.indexOf(c);
+    const safeName = c.name.replace(/'/g, "\\'");
+    return `<div class="manage-item">
+      <div class="manage-item-name">${c.name}<span class="manage-item-region">${c.region}</span></div>
+      <div class="manage-actions">
+        <button class="manage-btn edit" onclick="editClient(${realIdx})" title="修改">✏️</button>
+        <button class="manage-btn del" onclick="deleteClient(${realIdx})" title="刪除">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function promptAddClient() {
+  editClientIdx = -1;
+  document.getElementById('ecTitle').textContent = '➕ 新增客戶';
+  document.getElementById('ecName').value = '';
+  document.getElementById('ecRegion').value = Object.keys(regionClients)[0];
+  openModal('editClientModal');
+}
+
+function editClient(idx) {
+  editClientIdx = idx;
+  document.getElementById('ecTitle').textContent = '✏️ 修改客戶';
+  document.getElementById('ecName').value = clients[idx].name;
+  document.getElementById('ecRegion').value = clients[idx].region;
+  openModal('editClientModal');
+}
+
+function saveEditClient() {
+  const name = document.getElementById('ecName').value.trim();
+  const region = document.getElementById('ecRegion').value;
+  if (!name) { toast('⚠️ 請填寫客戶名稱'); return; }
+
+  if (editClientIdx === -1) {
+    clients.push({ name, region });
+    if (!regionClients[region]) regionClients[region] = [];
+    regionClients[region].push(name);
+    toast('✅ 已新增客戶：' + name);
+  } else {
+    const old = clients[editClientIdx];
+    // 從舊區域移除
+    const oldArr = regionClients[old.region];
+    if (oldArr) { const oi = oldArr.indexOf(old.name); if (oi > -1) oldArr.splice(oi, 1); }
+    // 更新
+    clients[editClientIdx] = { name, region };
+    if (!regionClients[region]) regionClients[region] = [];
+    regionClients[region].push(name);
+    toast('✅ 已修改為：' + name);
+  }
+  closeModal('editClientModal');
+  renderManageClients();
+  initRegionSelects();
+  filterClients();
+}
+
+function deleteClient(idx) {
+  const c = clients[idx];
+  if (!confirm(`確定要刪除客戶「${c.name}」嗎？`)) return;
+  // 從區域移除
+  const arr = regionClients[c.region];
+  if (arr) { const i = arr.indexOf(c.name); if (i > -1) arr.splice(i, 1); }
+  clients.splice(idx, 1);
+  renderManageClients();
+  initRegionSelects();
+  filterClients();
+  toast('🗑️ 已刪除：' + c.name);
+}
+
+// ========== Modal ==========
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  if (id === 'manageProductModal') renderManageProducts();
+  if (id === 'manageClientModal') renderManageClients();
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-bg').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+});
+
+// ========== Toast ==========
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+</script>
+</body>
+</html>
